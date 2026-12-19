@@ -1,5 +1,0 @@
-com/chat/udp/server/UDPServer.class
-com/chat/tcp/client/TCPClient.class
-com/chat/udp/server/UDPClientRegistry$Client.class
-com/chat/udp/server/UDPClientRegistry.class
-com/chat/udp/server/UDPClient.class
