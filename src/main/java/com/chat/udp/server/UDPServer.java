@@ -8,6 +8,7 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.function.Consumer;
 
 public class UDPServer {
     public static final int PORT = 5001;
@@ -20,6 +21,7 @@ public class UDPServer {
     private final UDPClientRegistry registry = new UDPClientRegistry();
     private final DatagramSocket socket;
     private volatile boolean running;
+    private Consumer<String> eventListener = message -> {};
 
     public UDPServer(int port) throws IOException {
         socket = new DatagramSocket(port);
@@ -29,6 +31,7 @@ public class UDPServer {
     public void start() {
         running = true;
         System.out.println("UDP server listening on port " + socket.getLocalPort());
+        eventListener.accept("UDP server started on port " + socket.getLocalPort());
 
         Thread heartbeat = new Thread(this::watchInactiveClients, "udp-heartbeat-cleanup");
         heartbeat.setDaemon(true);
@@ -96,6 +99,7 @@ public class UDPServer {
         broadcast("SYSTEM|" + username + " joined");
         System.out.println("[join] " + username + " " + address.getHostAddress()
                 + ":" + port + " | clients: " + registry.size());
+        eventListener.accept(username + " joined");
     }
 
     private void handleMessage(InetAddress address, int port, String message) {
@@ -112,6 +116,7 @@ public class UDPServer {
                 + client.getUsername() + "|" + message;
         broadcast(formatted);
         System.out.println("[msg] " + formatted);
+        eventListener.accept(formatted);
     }
 
     private void handleHeartbeat(InetAddress address, int port) {
@@ -127,6 +132,7 @@ public class UDPServer {
             broadcast("SYSTEM|" + client.getUsername() + " left");
             System.out.println("[left] " + client.getUsername()
                     + " | clients: " + registry.size());
+            eventListener.accept(client.getUsername() + " left");
         }
     }
 
@@ -163,6 +169,7 @@ public class UDPServer {
                 System.out.println("[timeout] " + client.getUsername()
                         + " | clients: " + registry.size());
                 broadcast("SYSTEM|" + client.getUsername() + " timed out");
+                eventListener.accept(client.getUsername() + " timed out");
             }
         }
     }
@@ -170,6 +177,18 @@ public class UDPServer {
     public void shutdown() {
         running = false;
         socket.close();
+    }
+
+    public void setEventListener(Consumer<String> eventListener) {
+        this.eventListener = eventListener == null ? message -> {} : eventListener;
+    }
+
+    public UDPClientRegistry getRegistry() {
+        return registry;
+    }
+
+    public boolean isRunning() {
+        return running;
     }
 
     public static void main(String[] args) throws IOException {

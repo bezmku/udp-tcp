@@ -8,6 +8,7 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.function.Consumer;
 
 public class UDPClient {
     private static final int MAX_PACKET_SIZE = 1024;
@@ -16,6 +17,7 @@ public class UDPClient {
     private final int serverPort;
     private final String username;
     private volatile boolean connected;
+    private Consumer<String> messageListener = message -> System.out.println(message);
 
     public UDPClient(String host, int port, String username) throws IOException {
         socket = new DatagramSocket();
@@ -28,7 +30,36 @@ public class UDPClient {
     public void start() throws IOException {
         send("JOIN|" + username);
         connected = true;
+        startNetworkingThreads();
+        readConsole();
+    }
 
+    public void setMessageListener(Consumer<String> messageListener) {
+        this.messageListener = messageListener == null
+                ? message -> {}
+                : messageListener;
+    }
+
+    public void connectForGui() throws IOException {
+        send("JOIN|" + username);
+        connected = true;
+        startNetworkingThreads();
+    }
+
+    public boolean sendMessage(String message) {
+        if (!connected || message == null || message.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            send("MESSAGE|" + message);
+            return true;
+        } catch (IOException e) {
+            messageListener.accept("[error] " + e.getMessage());
+            return false;
+        }
+    }
+
+    private void startNetworkingThreads() {
         Thread receiver = new Thread(this::receive, "udp-client-receiver");
         receiver.setDaemon(true);
         receiver.start();
@@ -36,7 +67,9 @@ public class UDPClient {
         Thread heartbeat = new Thread(this::sendHeartbeats, "udp-client-heartbeat");
         heartbeat.setDaemon(true);
         heartbeat.start();
+    }
 
+    private void readConsole() throws IOException {
         try (BufferedReader console =
                      new BufferedReader(new InputStreamReader(System.in))) {
             String line;
@@ -47,7 +80,7 @@ public class UDPClient {
                 if (line.equalsIgnoreCase("/quit")) {
                     break;
                 }
-                send("MESSAGE|" + line);
+                sendMessage(line);
             }
         } finally {
             disconnect();
@@ -83,19 +116,19 @@ public class UDPClient {
         String type = text.substring(0, first);
         String payload = text.substring(first + 1);
         if ("SYSTEM".equals(type)) {
-            System.out.println("[*] " + payload);
+            messageListener.accept("[*] " + payload);
         } else if ("ERROR".equals(type)) {
-            System.out.println("[error] " + payload);
+            messageListener.accept("[error] " + payload);
         } else if ("MESSAGE".equals(type)) {
             int second = payload.indexOf('|');
             if (second >= 0) {
-                System.out.println(payload.substring(0, second) + ": "
+                messageListener.accept(payload.substring(0, second) + ": "
                         + payload.substring(second + 1));
             } else {
-                System.out.println(payload);
+                messageListener.accept(payload);
             }
         } else {
-            System.out.println(text);
+            messageListener.accept(text);
         }
     }
 

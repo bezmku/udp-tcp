@@ -7,6 +7,7 @@ import java.io.PrintWriter;
 import java.net.Socket;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.function.Consumer;
 
 public class ClientHandler implements Runnable {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
@@ -17,6 +18,7 @@ public class ClientHandler implements Runnable {
     private final BroadcastManager broadcast;
     private String username = "unknown";
     private boolean registered = false;
+    private Consumer<String> eventListener = message -> {};
 
     public ClientHandler(Socket socket, ClientRegistry registry, BroadcastManager broadcast) throws IOException {
         this.socket = socket;
@@ -40,6 +42,7 @@ public class ClientHandler implements Runnable {
             registry.register(this);
             registered = true;
             System.out.println("[join] " + describe() + " | clients: " + registry.size());
+            eventListener.accept(username + " joined");
             broadcast.broadcast("[*] " + username + " joined");
 
             String line;
@@ -50,6 +53,7 @@ public class ClientHandler implements Runnable {
                 }
                 String message = "[" + LocalTime.now().format(TIME) + "] " + username + ": " + line;
                 System.out.println("[msg ]" + message);
+                eventListener.accept(message);
                 broadcast.broadcast(message);
             }
         } catch (IOException e) {
@@ -59,6 +63,7 @@ public class ClientHandler implements Runnable {
             if (registered) {
                 registry.remove(this);
                 System.out.println("[left] " + username + " | clients: " + registry.size());
+                eventListener.accept(username + " left");
                 broadcast.broadcast("[*] " + username + " left");
             }
         }
@@ -79,6 +84,10 @@ public class ClientHandler implements Runnable {
 
     public Socket getSocket() {
         return socket;
+    }
+
+    public void setEventListener(Consumer<String> eventListener) {
+        this.eventListener = eventListener == null ? message -> {} : eventListener;
     }
 
     public String describe() {

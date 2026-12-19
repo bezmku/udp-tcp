@@ -5,12 +5,14 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.util.function.Consumer;
 
 public class TCPClient {
     private Socket socket;
     private BufferedReader input;
     private PrintWriter output;
     private volatile boolean connected;
+    private Consumer<String> messageListener = message -> System.out.println(message);
 
     public TCPClient(String host, int port, String username) throws IOException {
         socket = new Socket(host, port);
@@ -21,10 +23,31 @@ public class TCPClient {
     }
 
     public void start() {
+        startReceiver();
+        readConsole();
+    }
+
+    public void setMessageListener(Consumer<String> messageListener) {
+        this.messageListener = messageListener == null
+                ? message -> {}
+                : messageListener;
+    }
+
+    public void startReceiver() {
         Thread receiver = new Thread(this::receive, "tcp-client-receiver");
         receiver.setDaemon(true);
         receiver.start();
+    }
 
+    public boolean sendMessage(String message) {
+        if (!connected || message == null || message.trim().isEmpty()) {
+            return false;
+        }
+        output.println(message);
+        return !output.checkError();
+    }
+
+    private void readConsole() {
         try (BufferedReader console =
                      new BufferedReader(new InputStreamReader(System.in))) {
             String line;
@@ -35,7 +58,7 @@ public class TCPClient {
                 if (line.equalsIgnoreCase("/quit")) {
                     break;
                 }
-                output.println(line);
+                sendMessage(line);
             }
         } catch (IOException e) {
             System.out.println("Console error: " + e.getMessage());
@@ -48,7 +71,7 @@ public class TCPClient {
         try {
             String line;
             while (connected && (line = input.readLine()) != null) {
-                System.out.println(line);
+                messageListener.accept(line);
             }
             if (connected) {
                 System.out.println("[*] Server closed the connection");
